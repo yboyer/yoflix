@@ -27,7 +27,7 @@ Use this mode to run Jackett, Radarr, Sonarr, and Uploader on a server and send 
 
 ### On the server
 
-1. Run Redis 7 or later with persistent storage and enable append-only persistence (`appendonly yes`).
+1. Run Redis with persistent storage and enable append-only persistence (`appendonly yes`).
 2. Mount the same persistent directory at `/data` in Radarr, Sonarr, and Uploader. Make sure the services can write to the directories they use.
 3. Set `REDIS_URL` in Uploader's environment. Uploader only needs the Redis credentials in this mode. Keep the AllDebrid API key on the worker machine.
 4. Start Uploader before the worker so it can create the consumer groups. Configure Radarr and Sonarr to send their webhooks to the server's Uploader on port `3000`. With the default Compose network, the webhook URL is `http://uploader:3000`.
@@ -35,7 +35,7 @@ Use this mode to run Jackett, Radarr, Sonarr, and Uploader on a server and send 
 
 ### On the worker machine
 
-Use Node.js 26. In a local copy of the project, set these variables in `.env`:
+Use Node.js. In a local copy of the project, set these variables in `.env`:
 
 - `REDIS_URL` — an address for the same Redis instance that the worker can reach.
 - `ALLDEBRID_API_KEY` — your [AllDebrid API key](https://alldebrid.fr/apikeys/).
