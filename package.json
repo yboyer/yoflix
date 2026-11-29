@@ -16,7 +16,7 @@
     "check": "tsc --noEmit",
     "lint": "biome check .",
     "uploader": "node services/uploader/index.ts",
-    "worker": "node services/worker/index.ts"
+    "worker": "node --env-file=.env services/worker/index.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

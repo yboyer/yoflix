@@ -44,7 +44,7 @@ If the worker connects over the internet, use a `rediss://` URL with a trusted T
 
 ```sh
 npm ci
-node --env-file=.env services/worker/index.ts
+npm run worker
 ```
 
 Run one Uploader and one worker for the same shared data directory.
