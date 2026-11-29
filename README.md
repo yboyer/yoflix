@@ -49,6 +49,19 @@ npm run worker
 
 Run one Uploader and one worker for the same shared data directory.
 
+### Release image
+
+Run the **Release** workflow from the Actions tab on the default branch.
+When semantic-release creates a GitHub release, the workflow publishes
+`ghcr.io/yboyer/yoflix` with the release tag.
+The image starts Uploader by default. Set `YOFLIX_SERVICE=worker` to start the worker.
+On the worker machine, pass `REDIS_URL` and `ALLDEBRID_API_KEY` from the `.env` file.
+Replace `v1.2.0` with your release tag:
+
+```sh
+docker run --rm --env-file .env -e YOFLIX_SERVICE=worker ghcr.io/yboyer/yoflix:v1.2.0
+```
+
 ### How the queue works
 
 1. Uploader adds the full binary `.torrent` file to `yoflix:uploads`.
