@@ -108,6 +108,20 @@ Bootstrap creates or updates resources by name. Extra resources already present 
 - uploads those torrent files to AllDebrid
 - creates placeholder files under `data/files` so imports can resolve to the expected folder structure
 
+### Upload from a separate machine with Redis Streams
+
+Set `REDIS_URL` on the Dokploy Uploader application to enable queue mode. Keep its existing `/data` mount and webhook address. In this mode Uploader writes `.torrent` bytes to Redis and handles completed uploads on the server. Set up Redis 7 or later with persistent storage and append-only persistence (`appendonly yes`).
+
+On the machine that sends files to AllDebrid, install the project dependencies with `npm ci` and run:
+
+```sh
+node --env-file=.env services/worker/index.ts
+```
+
+Set `ALLDEBRID_API_KEY` and `REDIS_URL` in that machine's `.env`. The worker does not need a shared filesystem or an inbound port. If it connects to Redis over the internet, use `rediss://` with a trusted TLS certificate and a separate Redis account restricted to the `yoflix:uploads` and `yoflix:results` streams. Start Uploader first so it can create the consumer groups. Run one Uploader and one worker for the same volume.
+
+Pending tasks are retried after at least one minute. If the worker stops after AllDebrid accepts a file but before Redis records the result, a retry can submit the file again. Uploader removes completed entries from Redis and deletes the original `.torrent` after applying the result. Without `REDIS_URL`, Uploader sends files directly and still requires `ALLDEBRID_API_KEY`.
+
 ## Useful commands
 
 Rerun bootstrap after changing `.env` or `services/bootstrap/config/config.json`:

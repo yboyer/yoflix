@@ -8,13 +8,15 @@
     "envalid": "9.0.0",
     "fastify": "5.12.8",
     "natural": "8.2.6",
-    "parse-torrent": "11.0.24"
+    "parse-torrent": "11.0.24",
+    "redis": "5.12.4"
   },
   "scripts": {
     "bootstrap": "node services/bootstrap/index.ts",
     "check": "tsc --noEmit",
     "lint": "biome check .",
-    "uploader": "node services/uploader/index.ts"
+    "uploader": "node services/uploader/index.ts",
+    "worker": "node services/worker/index.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
