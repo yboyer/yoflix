@@ -22,7 +22,7 @@ jobs:
         with:
           node-version-file: .node-version
       - id: release
-        uses: yboyer/actions/semantic-release@3c68fdd64dad9154671b24c498f63b3b64c77885 # v1.7.0
+        uses: yboyer/actions/semantic-release@7e542c95d3d056d5baa1340ce8f7a71481187333 # v1.8.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
