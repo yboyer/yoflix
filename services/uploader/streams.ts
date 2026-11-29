@@ -1,7 +1,8 @@
 import { isIP } from 'node:net'
 import { setTimeout } from 'node:timers/promises'
 
-import { createClient, RESP_TYPES } from 'redis'
+import type { ChainableCommander } from 'ioredis'
+import { Redis } from 'ioredis'
 
 export const jobs = 'yoflix:uploads'
 export const results = 'yoflix:results'
@@ -11,30 +12,51 @@ export const group = 'yoflix'
 
 export async function connectRedis(url: string) {
   const { protocol, hostname } = new URL(url)
-  const socket =
+  const tls =
     protocol === 'rediss:' && !isIP(hostname.replace(/^\[|\]$/g, ''))
-      ? { tls: true as const, servername: hostname }
+      ? { servername: hostname }
       : undefined
-  const client = createClient({ url, socket, RESP: 2, disableOfflineQueue: true }).withTypeMapping({
-    [RESP_TYPES.BLOB_STRING]: Buffer,
+  const client = new Redis(url, {
+    tls,
+    protocol: 2,
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    enableReadyCheck: false,
+    autoResendUnfulfilledCommands: false,
   })
   client.on('error', error => console.error('[redis]', error.message))
   await client.connect()
   return client
 }
 
-export type Redis = Awaited<ReturnType<typeof connectRedis>>
+type RedisConnection = Awaited<ReturnType<typeof connectRedis>>
 
-export async function ensureGroup(redis: Redis, stream: string) {
+export function decodeFields(fields: Buffer[]) {
+  const decoded: Record<string, Buffer> = Object.create(null)
+  for (let index = 0; index < fields.length; index += 2) {
+    decoded[fields[index].toString()] = fields[index + 1]
+  }
+  return decoded
+}
+
+export async function executeTransaction(transaction: ChainableCommander) {
+  const replies = await transaction.exec()
+  if (!replies) throw new Error('Redis transaction aborted')
+  for (const [error] of replies) {
+    if (error) throw error
+  }
+}
+
+export async function ensureGroup(redis: RedisConnection, stream: string) {
   try {
-    await redis.xGroupCreate(stream, group, '0', { MKSTREAM: true })
+    await redis.xgroup('CREATE', stream, group, '0', 'MKSTREAM')
   } catch (error) {
     if (!(error instanceof Error) || !error.message.startsWith('BUSYGROUP')) throw error
   }
 }
 
 export async function consume(
-  redis: Redis,
+  redis: RedisConnection,
   stream: string,
   consumer: string,
   process: (id: string, fields: Record<string, Buffer>) => Promise<void>
@@ -42,16 +64,29 @@ export async function consume(
   let cursor = '0-0'
   for (;;) {
     try {
-      const claimed = await redis.xAutoClaim(stream, group, consumer, 60_000, cursor, { COUNT: 1 })
-      cursor = claimed.nextId.toString()
-      const entries = await redis.xReadGroup(
+      const [nextId, claimed] = (await redis.callBuffer(
+        'XAUTOCLAIM',
+        stream,
         group,
         consumer,
-        { key: stream, id: '>' },
-        { COUNT: 1 }
+        60_000,
+        cursor,
+        'COUNT',
+        1
+      )) as [Buffer, [Buffer, Buffer[]][]]
+      cursor = nextId.toString()
+      const entries = await redis.xreadgroupBuffer(
+        'GROUP',
+        group,
+        consumer,
+        'COUNT',
+        1,
+        'STREAMS',
+        stream,
+        '>'
       )
-      for (const entry of [...claimed.messages, ...(entries?.[0]?.messages ?? [])]) {
-        if (entry) await process(entry.id.toString(), entry.message as Record<string, Buffer>)
+      for (const [id, fields] of [...claimed, ...(entries?.[0]?.[1] ?? [])]) {
+        if (fields) await process(id.toString(), decodeFields(fields))
       }
     } catch (error) {
       console.error(`[${stream}]`, error)

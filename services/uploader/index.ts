@@ -14,7 +14,9 @@ import { sendToAlldebrid } from './alldebrid.ts'
 import {
   connectRedis,
   consume,
+  decodeFields,
   ensureGroup,
+  executeTransaction,
   group,
   jobIndex,
   jobs,
@@ -113,14 +115,19 @@ async function enqueueTorrents() {
         try {
           const torrent = await fs.promises.readFile(file)
           const digest = torrentId(filename, torrent)
-          if (await redis.hExists(jobIndex, digest)) continue
+          if (await redis.hexists(jobIndex, digest)) continue
           await parser(torrent)
           await redis.eval(
             `if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0 then
                local id = redis.call('XADD', KEYS[2], '*', 'digest', ARGV[1], 'filename', ARGV[2], 'torrent', ARGV[3])
                redis.call('HSET', KEYS[1], ARGV[1], id)
              end`,
-            { keys: [jobIndex, jobs], arguments: [digest, filename, torrent] }
+            2,
+            jobIndex,
+            jobs,
+            digest,
+            filename,
+            torrent
           )
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('[uploader]', error)
@@ -139,21 +146,21 @@ if (redis) {
   void enqueueTorrents()
   void consume(redis, results, randomUUID(), async (id, fields) => {
     const jobId = fields.jobId.toString()
-    const [job] = await redis.xRange(jobs, jobId, jobId, { COUNT: 1 })
+    const [job] = await redis.xrangeBuffer(jobs, jobId, jobId, 'COUNT', 1)
     const transaction = redis.multi()
     if (job) {
-      const { digest, filename: storedName, torrent } = job.message as Record<string, Buffer>
+      const { digest, filename: storedName, torrent } = decodeFields(job[1])
       const filename = storedName.toString()
       const file = within(config.torrentDir, filename)
 
-      const saved = await redis.hGetAll(notifications)
+      const saved = await redis.hgetall(notifications)
       const release = Object.values(saved)
-        .map(value => JSON.parse(value.toString()) as Release)
+        .map(value => JSON.parse(value) as Release)
         .find(value => matchesRelease(value, path.parse(filename).name))
 
       if (release) {
         await createPlaceholders(release, torrent)
-        transaction.hDel(notifications, release.name)
+        transaction.hdel(notifications, release.name)
       }
       try {
         if (torrentId(filename, await fs.promises.readFile(file)) === digest.toString()) {
@@ -163,10 +170,10 @@ if (redis) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       }
 
-      transaction.hDel(jobIndex, digest).xDel(jobs, jobId)
+      transaction.hdel(jobIndex, digest).xdel(jobs, jobId)
       console.log('[uploader] Completed', filename)
     }
-    await transaction.xAck(results, group, id).xDel(results, id).exec()
+    await executeTransaction(transaction.xack(results, group, id).xdel(results, id))
   })
 } else {
   chokidar
@@ -214,7 +221,7 @@ api.post<{
       })
     }
     for (const release of releases) {
-      if (redis) await redis.hSet(notifications, release.name, JSON.stringify(release))
+      if (redis) await redis.hset(notifications, release.name, JSON.stringify(release))
       else done.push(release)
     }
   }
