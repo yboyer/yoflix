@@ -19,13 +19,12 @@ export async function connectRedis(url: string) {
   const client = new Redis(url, {
     tls,
     protocol: 2,
-    lazyConnect: true,
     enableOfflineQueue: false,
     enableReadyCheck: false,
     autoResendUnfulfilledCommands: false,
   })
   client.on('error', error => console.error('[redis]', error.message))
-  await client.connect()
+  await new Promise<void>(resolve => client.once('ready', resolve))
   return client
 }
 

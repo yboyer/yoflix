@@ -158,10 +158,10 @@ if (redis) {
         .map(value => JSON.parse(value) as Release)
         .find(value => matchesRelease(value, path.parse(filename).name))
 
-      if (release) {
-        await createPlaceholders(release, torrent)
-        transaction.hdel(notifications, release.name)
-      }
+      if (!release) return
+
+      await createPlaceholders(release, torrent)
+      transaction.hdel(notifications, release.name)
       try {
         if (torrentId(filename, await fs.promises.readFile(file)) === digest.toString()) {
           await fs.promises.unlink(file)

@@ -53,7 +53,7 @@ Run one Uploader and one worker for the same shared data directory.
 
 1. Uploader adds the full binary `.torrent` file to `yoflix:uploads`.
 2. The worker reads the file from Redis, sends it to AllDebrid, and records the result in `yoflix:results`.
-3. Uploader handles the result on the server. It creates placeholder files when it finds the matching webhook, then removes the completed Redis entries and the original torrent file.
+3. Uploader keeps the result pending until it finds the matching webhook. It creates the placeholder files, then removes the completed Redis entries and the original torrent file.
 
 Pending tasks can be retried after at least one minute. If the worker stops after AllDebrid accepts an upload but before Redis records the result, a retry can submit the file again.
 
