@@ -7,3 +7,10 @@ RUN npm ci
 COPY services ./services
 
 USER node
+
+ENV YOFLIX_SERVICE=uploader
+CMD ["sh", "-c", "case \"$YOFLIX_SERVICE\" in \
+      uploader) exec node services/uploader/index.ts ;; \
+      worker) exec node services/worker/index.ts ;; \
+      *) echo 'YOFLIX_SERVICE must be uploader or worker' >&2; exit 1 ;; \
+    esac"]

@@ -64,7 +64,8 @@ services:
     build: .
     command: npm run uploader
     environment:
-      - ALLDEBRID_API_KEY=${ALLDEBRID_API_KEY}
+      - ALLDEBRID_API_KEY=${ALLDEBRID_API_KEY:-}
+      - REDIS_URL=${REDIS_URL:-}
     restart: unless-stopped
     volumes:
       - ./data:/data
