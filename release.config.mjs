@@ -2,6 +2,6 @@
 import { createReleaseConfig } from '@yboyer/semantic-release-config'
 
 export default createReleaseConfig({
-  npm: false,
-  gitAssets: false,
+  npm: { npmPublish: false },
+  gitAssets: ['package.json', 'package-lock.json'],
 })
