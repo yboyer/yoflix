@@ -1,6 +1,6 @@
 services:
   jackett:
-    image: linuxserver/jackett:0.25.77@sha256:3be34483c128b1ff5d902a38fefcebd4ad2e5bc1e11e748e5c5ea9f495fd51ee
+    image: linuxserver/jackett:0.25.89@sha256:c27129f2546627695b6b5af4188d19ce6d48a4262142ce5f820503473288225a
     container_name: jackett
     restart: unless-stopped
     ports:
