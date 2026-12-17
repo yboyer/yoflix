@@ -57,10 +57,10 @@ You'll need Docker with Docker Compose and an [AllDebrid API key](https://alldeb
 
 2. Configure `.env` for your mode. To use a fixed Jackett API key, set `JACKETT_API_KEY` before the first start.
 
-   | Mode | `ALLDEBRID_API_KEY` | `REDIS_URL` |
-   | --- | --- | --- |
-   | Local | Your API key | Leave empty |
-   | Server | Leave empty | Your Redis URL |
+   | Mode   | `ALLDEBRID_API_KEY` | `REDIS_URL`    |
+   | ------ | ------------------- | -------------- |
+   | Local  | Your API key        | Leave empty    |
+   | Server | Leave empty         | Your Redis URL |
 
 3. Check that Radarr, Sonarr, and Uploader can write to their shared folders. The [Compose file](compose.yaml) mounts `./data` at `/data` in all three containers. Start the services.
 
@@ -89,10 +89,10 @@ The worker reads torrents from Redis and sends them to AllDebrid. It only needs 
 
 Create a separate `.env` on the worker machine with two settings.
 
-| Variable | Value |
-| --- | --- |
-| `REDIS_URL` | A URL for the same Redis instance, reachable from the worker |
-| `ALLDEBRID_API_KEY` | Your [AllDebrid API key](https://alldebrid.fr/apikeys/) |
+| Variable            | Value                                                        |
+| ------------------- | ------------------------------------------------------------ |
+| `REDIS_URL`         | A URL for the same Redis instance, reachable from the worker |
+| `ALLDEBRID_API_KEY` | Your [AllDebrid API key](https://alldebrid.fr/apikeys/)      |
 
 For connections over the internet, use `rediss://` with a trusted TLS certificate. Restrict the worker's Redis account to the `yoflix:uploads` and `yoflix:results` streams.
 
@@ -116,11 +116,11 @@ npm run worker
 <details>
 <summary>Shared directories and custom deployments</summary>
 
-| Container path | Purpose |
-| --- | --- |
-| `/data/torrents` | Radarr and Sonarr write `.torrent` files here through Torrent Blackhole. Uploader watches this folder. |
-| `/data/completed` | Torrent Blackhole watches this folder for completed downloads. |
-| `/data/files` | Radarr and Sonarr use this root folder for the placeholders Yoflix creates. |
+| Container path    | Purpose                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `/data/torrents`  | Radarr and Sonarr write `.torrent` files here through Torrent Blackhole. Uploader watches this folder. |
+| `/data/completed` | Torrent Blackhole watches this folder for completed downloads.                                         |
+| `/data/files`     | Radarr and Sonarr use this root folder for the placeholders Yoflix creates.                            |
 
 For a custom deployment, set the service URLs and mount the service configuration files where bootstrap can read the API keys. Set `WEBHOOK_URL` to the Uploader address that Radarr and Sonarr can reach. Compose uses `http://uploader:3000`.
 
