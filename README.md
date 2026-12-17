@@ -1,109 +1,170 @@
-# Yoflix
+<p align="center">
+  <img src="docs/services.svg" width="292" alt="Sonarr, Radarr, Jackett, AllDebrid">
+</p>
 
-Yoflix connects Jackett, Radarr, and Sonarr to AllDebrid. Uploader receives webhooks from Radarr and Sonarr, then watches for the `.torrent` files they write through the Torrent Blackhole download client.
+<h1 align="center">Yoflix</h1>
 
-## Local mode
+Search your Jackett indexers as usual. When Radarr or Sonarr grabs a release, Yoflix automatically uploads the `.torrent` file to AllDebrid.
 
-Use this mode to run the full stack on one machine. Uploader sends torrents directly to AllDebrid. This mode runs without Redis or a separate worker.
+**Local files are empty placeholders.** Yoflix uses the matching webhook from Radarr or Sonarr to create them. It does not download the video.
 
-1. Install Docker and Docker Compose.
-2. Copy `.env.exemple` to `.env`. Set `ALLDEBRID_API_KEY` and leave `REDIS_URL` empty. Optionally set `JACKETT_API_KEY` to use a fixed Jackett API key on first boot.
-3. Start the stack.
+> [!WARNING]
+> Use a dedicated directory for `/data/files`. When Yoflix creates a movie placeholder, it can delete the entire movie folder and its contents. Keep your existing media library separate.
+
+## How Yoflix works
+
+```mermaid
+flowchart TD
+    apps["Radarr / Sonarr"] <-->|Search and results| jackett["Jackett"]
+    apps -->|Torrent Blackhole| file[".torrent file"]
+    apps -->|Grab or upgrade webhook| uploader["Yoflix Uploader"]
+    file --> uploader
+    uploader -->|Submit torrent| debrid["AllDebrid"]
+    uploader -->|Create placeholders| library["/data/files"]
+    style uploader fill:#ff7052,color:#141321,stroke:#141321
+```
+
+## Choose a mode
+
+```mermaid
+flowchart TD
+    subgraph local["Local mode"]
+        direct["Uploader"] -->|Upload| target["AllDebrid"]
+    end
+    subgraph server["Server mode"]
+        source["Uploader"] <-->|Torrents and results| queue[("Redis")]
+        queue <-->|Torrents and results| worker["Remote worker"]
+        worker -->|Upload| remote["AllDebrid"]
+    end
+    style direct fill:#ff7052,color:#141321,stroke:#141321
+    style worker fill:#ff7052,color:#141321,stroke:#141321
+```
+
+The highlighted component holds the AllDebrid API key and sends the torrent.
+
+- **Local mode** runs everything on one machine without Redis or a worker.
+- **Server mode** keeps your AllDebrid API key on a separate worker. Start Redis with persistent storage and `appendonly yes` before running Compose.
+
+## Quick start
+
+You'll need Docker with Docker Compose and an [AllDebrid API key](https://alldebrid.fr/apikeys/). Run these commands from the repository root on the machine that hosts Jackett, Radarr, Sonarr, and Uploader.
+
+1. Create `.env` if it doesn't exist.
+
+   ```sh
+   cp -n .env.exemple .env
+   ```
+
+2. Configure `.env` for your mode. To use a fixed Jackett API key, set `JACKETT_API_KEY` before the first start.
+
+   | Mode   | `ALLDEBRID_API_KEY` | `REDIS_URL`    |
+   | ------ | ------------------- | -------------- |
+   | Local  | Your API key        | Leave empty    |
+   | Server | Leave empty         | Your Redis URL |
+
+3. Check that Radarr, Sonarr, and Uploader can write to their shared folders. The [Compose file](compose.yaml) mounts `./data` at `/data` in all three containers. Start the services.
 
    ```sh
    docker compose up -d --build
    ```
 
-4. Open Jackett and configure at least one indexer. With the repository's default port mappings, the web interfaces are [Jackett](http://localhost:8031), [Radarr](http://localhost:8032), and [Sonarr](http://localhost:8033).
+4. Open [Jackett](http://localhost:8031) and configure at least one indexer.
+
 5. Run the bootstrap job to configure Radarr and Sonarr.
 
    ```sh
    docker compose run --rm --build bootstrap
    ```
 
-## Server mode
+When you see `Bootstrap completed`, open [Radarr](http://localhost:8032) or [Sonarr](http://localhost:8033). Check that your Jackett indexers appear under **Settings → Indexers**.
 
-Use this mode to run Jackett, Radarr, Sonarr, and Uploader on a server and send torrents to AllDebrid from a separate machine.
+If you see `No configured Jackett indexers found`, add an indexer in Jackett and repeat step 5.
 
-### On the server
+<details>
+<summary>Server mode only — Start the worker on a second machine</summary>
 
-1. Run Redis with persistent storage and enable append-only persistence (`appendonly yes`).
-2. Mount the same persistent directory at `/data` in Radarr, Sonarr, and Uploader. Make sure the services can write to the directories they use.
-3. Set `REDIS_URL` in Uploader's environment. Uploader only needs the Redis credentials in this mode. Keep the AllDebrid API key on the worker machine.
-4. Start Uploader before the worker so it can create the consumer groups. Configure Radarr and Sonarr to send their webhooks to the server's Uploader on port `3000`. With the default Compose network, the webhook URL is `http://uploader:3000`.
-5. Configure at least one Jackett indexer and run bootstrap. With the repository's Compose setup, use the same bootstrap command as in Local mode. If the services use a different network or deployment layout, provide the service URLs and mount the configuration files where bootstrap can read the API keys.
+Run Redis and the worker separately from the included Compose stack. Use one Uploader and one worker per shared data directory. Start Uploader first so it can create the Redis consumer groups.
 
-### On the worker machine
+The worker reads torrents from Redis and sends them to AllDebrid. It only needs outbound connections to both services. It needs no shared filesystem or inbound port.
 
-Use Node.js. In a local copy of the project, set these variables in `.env`:
+Create a separate `.env` on the worker machine with two settings.
 
-- `REDIS_URL` — an address for the same Redis instance that the worker can reach.
-- `ALLDEBRID_API_KEY` — your [AllDebrid API key](https://alldebrid.fr/apikeys/).
+| Variable            | Value                                                        |
+| ------------------- | ------------------------------------------------------------ |
+| `REDIS_URL`         | A URL for the same Redis instance, reachable from the worker |
+| `ALLDEBRID_API_KEY` | Your [AllDebrid API key](https://alldebrid.fr/apikeys/)      |
 
-If the worker connects over the internet, use a `rediss://` URL with a trusted TLS certificate and a Redis account restricted to the two upload streams. The worker needs an outbound connection to Redis and AllDebrid. It runs without a shared filesystem or an inbound port.
+For connections over the internet, use `rediss://` with a trusted TLS certificate. Restrict the worker's Redis account to the `yoflix:uploads` and `yoflix:results` streams.
+
+**With Docker**, replace `v1.2.0` with your release tag. The image starts Uploader by default, so set `YOFLIX_SERVICE=worker`.
+
+```sh
+docker run --rm --env-file .env -e YOFLIX_SERVICE=worker ghcr.io/yboyer/yoflix:v1.2.0
+```
+
+**With Node.js**, use Node.js 26 to match the [Dockerfile](Dockerfile). Place the worker's `.env` in the repository root and run these commands there.
 
 ```sh
 npm ci
 npm run worker
 ```
 
-Run one Uploader and one worker for the same shared data directory.
+</details>
 
-### Release image
+## Technical reference
 
-Run the **Release** workflow from the Actions tab on the default branch.
-When semantic-release creates a GitHub release, the workflow publishes
-`ghcr.io/yboyer/yoflix` with the release tag.
-The image starts Uploader by default. Set `YOFLIX_SERVICE=worker` to start the worker.
-On the worker machine, pass `REDIS_URL` and `ALLDEBRID_API_KEY` from the `.env` file.
-Replace `v1.2.0` with your release tag:
+<details>
+<summary>Shared directories and custom deployments</summary>
 
-```sh
-docker run --rm --env-file .env -e YOFLIX_SERVICE=worker ghcr.io/yboyer/yoflix:v1.2.0
-```
+| Container path    | Purpose                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `/data/torrents`  | Radarr and Sonarr write `.torrent` files here through Torrent Blackhole. Uploader watches this folder. |
+| `/data/completed` | Torrent Blackhole watches this folder for completed downloads.                                         |
+| `/data/files`     | Radarr and Sonarr use this root folder for the placeholders Yoflix creates.                            |
 
-### How the queue works
+For a custom deployment, set the service URLs and mount the service configuration files where bootstrap can read the API keys. Set `WEBHOOK_URL` to the Uploader address that Radarr and Sonarr can reach. Compose uses `http://uploader:3000`.
 
-1. Uploader adds the full binary `.torrent` file to `yoflix:uploads`.
-2. The worker reads the file from Redis, sends it to AllDebrid, and records the result in `yoflix:results`.
-3. Uploader keeps the result pending until it finds the matching webhook. It creates the placeholder files, then removes the completed Redis entries and the original torrent file.
+</details>
 
-Pending tasks can be retried after at least one minute. If the worker stops after AllDebrid accepts an upload but before Redis records the result, a retry can submit the file again.
+<details>
+<summary>Bootstrap configuration, quality profiles, and custom formats</summary>
 
-## Shared directories
+Bootstrap runs once per invocation. It waits for Jackett, Radarr, and Sonarr, then reads their API keys from the service configuration when available.
 
-| Container path    | Purpose                                                      |
-| ----------------- | ------------------------------------------------------------ |
-| `/data/torrents`  | Torrent Blackhole output watched by Uploader                 |
-| `/data/completed` | Torrent Blackhole watch folder                               |
-| `/data/files`     | Radarr and Sonarr root folder and Uploader placeholder files |
+For both Radarr and Sonarr, bootstrap configures the root folder, the Torrent Blackhole download client, and the `Notifier` webhook. It also syncs Torznab indexers from Jackett, quality profiles, and custom formats.
 
-## What bootstrap does
+Edit [config.json](services/bootstrap/config/config.json) to change profiles and formats for both services. Bootstrap matches resources by name. It creates missing resources, updates matches, and leaves unrelated resources untouched.
 
-Bootstrap is a one-shot job for either mode. It waits for Jackett, Radarr, and Sonarr and reads their API keys from the service configuration when possible. It sets up the root folder, the Torrent Blackhole client, and the `Notifier` webhook. It also creates or updates the Torznab indexers from Jackett and synchronizes the quality profiles and custom formats.
+### Quality profiles
 
-Configure at least one indexer in Jackett before running bootstrap. Otherwise, it fails with `No configured Jackett indexers found`. Rerun bootstrap after changing its settings or profile configuration.
+Each entry in `qualityProfiles[]` requires `name`, `allowed`, and `cutoff`.
 
-## Bootstrap config
+Optional fields include `formatScores`, `upgradeAllowed`, `minFormatScore`, `cutoffFormatScore`, and `minUpgradeFormatScore`.
 
-Shared bootstrap config lives in:
+### Custom formats
 
-- `services/bootstrap/config/config.json`
+Each entry in `customFormats[]` requires `name`, `type`, and `value`. Set `type` to `regex` or `resolution`.
 
-That file is applied to both Radarr and Sonarr.
+Optional fields include `negate`, `required`, `includeCustomFormatWhenRenaming`, and `specName`.
 
-Supported shape:
+After changing the configuration or adding Jackett indexers, repeat step 5 of the [quick start](#quick-start).
 
-- `qualityProfiles[]`
-  - `name`
-  - `allowed`
-  - `cutoff`
-  - `formatScores`
-  - optional: `upgradeAllowed`, `minFormatScore`, `cutoffFormatScore`, `minUpgradeFormatScore`
-- `customFormats[]`
-  - `name`
-  - `type`: `regex` or `resolution`
-  - `value`
-  - optional: `negate`, `required`, `includeCustomFormatWhenRenaming`, `specName`
+</details>
 
-Bootstrap creates or updates resources by name. Extra resources already present in Radarr or Sonarr are left untouched.
+<details>
+<summary>Server mode — Redis queue and retries</summary>
+
+1. Uploader writes the full `.torrent` file to `yoflix:uploads`.
+2. The worker sends the file to AllDebrid and records the result in `yoflix:results`.
+3. Uploader waits for the matching webhook, creates the placeholders, then removes the completed queue entries and the original torrent file.
+
+Pending tasks can be retried after one minute. If the worker stops after AllDebrid accepts a torrent but before Redis records the result, a retry can upload the same torrent twice.
+
+</details>
+
+<details>
+<summary>Publish a release image</summary>
+
+Run the [Release workflow](.github/workflows/release.yaml) from the GitHub Actions tab on the default branch. When semantic-release creates a GitHub release, the workflow publishes `ghcr.io/yboyer/yoflix` with the release tag.
+
+</details>
