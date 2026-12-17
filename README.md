@@ -26,16 +26,29 @@ flowchart TD
 
 ## Choose a mode
 
+AllDebrid doesn't allow uploads from hosted servers. **Server mode** lets you keep Jackett, Radarr, Sonarr, and Uploader on your server while a worker on your home network handles uploads. The worker retrieves each `.torrent` file from Redis and sends it to AllDebrid over your home connection.
+
 ```mermaid
 flowchart TD
     subgraph local["Local mode"]
-        direct["Uploader"] -->|Upload| target["AllDebrid"]
+        direction LR
+        subgraph localHome["Home network"]
+            direct["Uploader"]
+        end
+        direct -->|Upload| target["AllDebrid"]
     end
     subgraph server["Server mode"]
-        source["Uploader"] <-->|Torrents and results| queue[("Redis")]
-        queue <-->|Torrents and results| worker["Remote worker"]
+        direction LR
+        subgraph hosted["Hosted server"]
+            source["Uploader"] <-->|Torrents<br/>and results| queue[("Redis")]
+        end
+        subgraph home["Home network"]
+            worker["Worker"]
+        end
+        queue <-->|Torrents<br/>and results| worker
         worker -->|Upload| remote["AllDebrid"]
     end
+    local ~~~ server
     style direct fill:#ff7052,color:#141321,stroke:#141321
     style worker fill:#ff7052,color:#141321,stroke:#141321
 ```
