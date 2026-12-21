@@ -23,6 +23,6 @@
     "@tsconfig/node26": "26.0.2",
     "@types/node": "26.6.12",
     "@yboyer/config": "2.4.2",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
