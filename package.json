@@ -19,7 +19,7 @@
     "worker": "node --env-file=.env services/worker/index.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@tsconfig/node26": "26.0.2",
     "@types/node": "26.6.12",
     "@yboyer/config": "2.4.2",
